@@ -20,4 +20,4 @@ jobs:
           cache: maven
 
       - name: Run tests
-        uses: ./mvnw -B test
+        run: ./mvnw -B test
