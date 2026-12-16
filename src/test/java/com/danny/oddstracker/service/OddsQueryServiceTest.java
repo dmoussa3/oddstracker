@@ -46,8 +46,9 @@ class OddsQueryServiceTest {
         return b;
     }
 
-    private OddsSnapshot snapshot(Event e, String bookName, String market, String outcome, double price, Double point) {
+    private OddsSnapshot snap(Event e, String bookName, String market, String outcome, double price, Double point) {
         OddsSnapshot s = new OddsSnapshot();
+        s.setEvent(e);
         s.setBookmaker(book(bookName));
         s.setMarket(market);
         s.setOutcomeName(outcome);
@@ -67,5 +68,62 @@ class OddsQueryServiceTest {
                 .findFirst().orElseThrow();
     }
 
+    // Tests highest payout using American odds system (+/-)
+    @Test
+    void highestPriceWins_includingNegativeOdds() {
+        Event e = event(1L, KICKOFF);
+        repoReturns("h2h", List.of(
+                snap(e, "DraftKings", "h2h", "Denver Broncos", -110.0, null),
+                snap(e, "BetUS", "h2h", "Denver Broncos", 100.0, null),
+                snap(e, "FanDuel", "h2h", "Denver Broncos", -105.0, null),
+                snap(e, "DraftKings", "h2h", "Las Vegas Raiders", -120.0, null),
+                snap(e, "FanDuel", "h2h", "Las Vegas Raiders", -105.0, null)));
 
+        List<EventBestOdds> result = service.bestOdds("americanfootball_nfl", "h2h");
+
+        assertThat(result).hasSize(1);
+        BestLine broncos = lineFor(result.get(0), "Denver Broncos");
+        assertThat(broncos.price()).isEqualTo(100.0);
+        assertThat(broncos.bookmaker()).isEqualTo("BetUS");
+        BestLine raiders = lineFor(result.get(0), "Las Vegas Raiders");
+        assertThat(raiders.price()).isEqualTo(-105.0);
+        assertThat(raiders.bookmaker()).isEqualTo("FanDuel");
+    }
+
+    @Test
+    void differentPoints_areSeparateLines() {
+        Event e = event(1L, KICKOFF);
+        repoReturns("spreads", List.of(
+                snap(e,"DraftKings", "spreads", "Denver Broncos", -110.0, -5.5),
+                snap(e,"BetUS", "spreads", "Denver Broncos", -110.0, -6.0)));
+
+        List<EventBestOdds> result = service.bestOdds("americanfootball_nfl", "spreads");
+        List<BestLine> broncos = result.get(0).best().stream()
+                .filter(l -> l.outcome().equals("Denver Broncos")).toList();
+
+        assertThat(broncos).hasSize(2);
+        assertThat(broncos).extracting(BestLine::point).containsExactlyInAnyOrder(-5.5, -6.0);
+    }
+
+    // Tests sorting, instills later game first into repository, then ensures result places earlier game first
+    @Test
+    void games_comeBackSortedByStartTime() {
+        Event later = event(2L, KICKOFF.plusSeconds(86_400));
+        Event sooner = event(1L, KICKOFF);
+
+        repoReturns("h2h", List.of(
+                snap(later, "DraftKings", "h2h", "Denver Broncos", -110.0, null),
+                snap(sooner, "DraftKings", "h2h", "Denver Broncos", -110.0, null)));
+
+        List<EventBestOdds> result = service.bestOdds("americanfootball_nfl", "h2h");
+
+        assertThat(result).extracting(EventBestOdds::eventId).containsExactlyInAnyOrder(1L, 2L);
+    }
+
+    // Guards against exceptions like when calling .get(0) when list is empty
+    @Test
+    void noRows_returnEmptyList() {
+        repoReturns("h2h", List.of());
+        assertThat(service.bestOdds("americanfootball_nfl", "h2h")).isEmpty();
+    }
 }
