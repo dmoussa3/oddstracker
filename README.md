@@ -1,6 +1,6 @@
-# oddstracker
+# OddsTracker
 
-![Tests](https://github.com/dmoussa/oddstracker/actions/workflows/test.yml/badge.svg)
+[![Tests](https://github.com/dmoussa3/oddstracker/actions/workflows/test.yml/badge.svg)](https://github.com/dmoussa3/oddstracker/actions/workflows/test.yml)
 
 A Spring Boot REST service that pulls NFL betting odds from [The Odds API](https://the-odds-api.com/) on a schedule, stores every price change in Postgres, and exposes endpoints for current odds, line movement, and the best available price per game.
 
